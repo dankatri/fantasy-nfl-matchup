@@ -570,7 +570,9 @@ function App() {
               </CardContent>
             </Card>
 
-            <TradeAnalyzer teams={currentLeague.teams} />
+            {currentLeague.teams && currentLeague.teams.length > 0 && (
+              <TradeAnalyzer teams={currentLeague.teams} />
+            )}
 
             <Card>
               <CardHeader>
