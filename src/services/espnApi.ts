@@ -51,6 +51,14 @@ export interface ProcessedTeamData {
   weeklyScores: number[]
   ownerName: string
   weeklyAllPlayRecords: Array<{ wins: number; losses: number; ties: number }>
+  strengthOfSchedule: {
+    averageOpponentScore: number
+    averageOpponentRecord: number
+    toughestOpponents: string[]
+    easiestOpponents: string[]
+    sosRank: number
+    sosRating: 'Very Easy' | 'Easy' | 'Average' | 'Hard' | 'Very Hard'
+  }
 }
 
 export interface ProcessedLeagueData {
@@ -170,7 +178,15 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
       averagePoints: 0,
       weeklyScores: [],
       ownerName,
-      weeklyAllPlayRecords: []
+      weeklyAllPlayRecords: [],
+      strengthOfSchedule: {
+        averageOpponentScore: 0,
+        averageOpponentRecord: 0,
+        toughestOpponents: [],
+        easiestOpponents: [],
+        sosRank: 0,
+        sosRating: 'Average'
+      }
     })
   })
   
@@ -233,6 +249,9 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
   // Calculate all-play records
   calculateAllPlayRecords(Array.from(processedTeams.values()), weeklyScores, maxWeek)
   
+  // Calculate strength of schedule
+  calculateStrengthOfSchedule(Array.from(processedTeams.values()), schedule, processedTeams)
+  
   return {
     id: info.id.toString(),
     name: info.name,
@@ -292,6 +311,95 @@ function calculateAllPlayRecords(
     }
     
     team.allPlayRecord = { wins: totalWins, losses: totalLosses, ties: totalTies }
+  })
+}
+
+/**
+ * Calculates strength of schedule for each team
+ */
+function calculateStrengthOfSchedule(
+  teams: ProcessedTeamData[], 
+  schedule: ESPNMatchup[],
+  teamsMap: Map<number, ProcessedTeamData>
+): void {
+  // Track opponent data for each team
+  const opponentData: Map<string, { scores: number[], records: number[], names: string[] }> = new Map()
+  
+  teams.forEach(team => {
+    opponentData.set(team.id, { scores: [], records: [], names: [] })
+  })
+  
+  // Gather opponent information from schedule
+  schedule.forEach(matchup => {
+    if (!matchup.away || !matchup.home || 
+        matchup.away.totalPoints === undefined || 
+        matchup.home.totalPoints === undefined) return
+    
+    const awayTeam = teamsMap.get(matchup.away.teamId)
+    const homeTeam = teamsMap.get(matchup.home.teamId)
+    
+    if (awayTeam && homeTeam) {
+      // Away team's opponent is home team
+      const awayOpponents = opponentData.get(awayTeam.id)!
+      awayOpponents.scores.push(homeTeam.averagePoints)
+      awayOpponents.records.push(homeTeam.actualRecord.wins / Math.max(1, homeTeam.actualRecord.wins + homeTeam.actualRecord.losses))
+      if (!awayOpponents.names.includes(homeTeam.name)) {
+        awayOpponents.names.push(homeTeam.name)
+      }
+      
+      // Home team's opponent is away team
+      const homeOpponents = opponentData.get(homeTeam.id)!
+      homeOpponents.scores.push(awayTeam.averagePoints)
+      homeOpponents.records.push(awayTeam.actualRecord.wins / Math.max(1, awayTeam.actualRecord.wins + awayTeam.actualRecord.losses))
+      if (!homeOpponents.names.includes(awayTeam.name)) {
+        homeOpponents.names.push(awayTeam.name)
+      }
+    }
+  })
+  
+  // Calculate SOS metrics for each team
+  teams.forEach(team => {
+    const opponents = opponentData.get(team.id)!
+    
+    if (opponents.scores.length === 0) {
+      return // No opponents data
+    }
+    
+    // Calculate average opponent score and record
+    team.strengthOfSchedule.averageOpponentScore = opponents.scores.reduce((sum, score) => sum + score, 0) / opponents.scores.length
+    team.strengthOfSchedule.averageOpponentRecord = opponents.records.reduce((sum, record) => sum + record, 0) / opponents.records.length
+    
+    // Find toughest and easiest opponents based on average points
+    const opponentsByStrength = opponents.names
+      .map(name => {
+        const opponentTeam = teams.find(t => t.name === name)!
+        return { name, avgPoints: opponentTeam.averagePoints }
+      })
+      .sort((a, b) => b.avgPoints - a.avgPoints)
+    
+    team.strengthOfSchedule.toughestOpponents = opponentsByStrength.slice(0, 3).map(o => o.name)
+    team.strengthOfSchedule.easiestOpponents = opponentsByStrength.slice(-3).reverse().map(o => o.name)
+  })
+  
+  // Calculate SOS rankings
+  const teamsSortedBySOS = [...teams].sort((a, b) => b.strengthOfSchedule.averageOpponentScore - a.strengthOfSchedule.averageOpponentScore)
+  
+  teamsSortedBySOS.forEach((team, index) => {
+    team.strengthOfSchedule.sosRank = index + 1
+    
+    // Assign SOS rating based on percentile
+    const percentile = (index + 1) / teams.length
+    if (percentile <= 0.2) {
+      team.strengthOfSchedule.sosRating = 'Very Hard'
+    } else if (percentile <= 0.4) {
+      team.strengthOfSchedule.sosRating = 'Hard'
+    } else if (percentile <= 0.6) {
+      team.strengthOfSchedule.sosRating = 'Average'
+    } else if (percentile <= 0.8) {
+      team.strengthOfSchedule.sosRating = 'Easy'
+    } else {
+      team.strengthOfSchedule.sosRating = 'Very Easy'
+    }
   })
 }
 

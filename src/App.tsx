@@ -8,11 +8,11 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
-import { Trophy, TrendUp, TrendDown, ChartBar, MagnifyingGlass, ArrowClockwise, Warning, Calendar } from "@phosphor-icons/react"
+import { Trophy, TrendUp, TrendDown, ChartBar, MagnifyingGlass, ArrowClockwise, Warning, Calendar, Target, Shield } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { fetchESPNLeague, processESPNData, validateLeagueId, type ProcessedLeagueData, type ProcessedTeamData } from "@/services/espnApi"
 
-type SortField = 'name' | 'actualWins' | 'allPlayWins' | 'totalPoints' | 'avgPoints' | 'difference'
+type SortField = 'name' | 'actualWins' | 'allPlayWins' | 'totalPoints' | 'avgPoints' | 'difference' | 'sos' | 'sosRank'
 
 function App() {
   const [leagueId, setLeagueId] = useState("")
@@ -146,6 +146,15 @@ function App() {
             valueB = b.weeklyAllPlayRecords[weekIndex]?.wins || 0
           }
           break
+        case 'sos':
+          valueA = a.strengthOfSchedule.averageOpponentScore
+          valueB = b.strengthOfSchedule.averageOpponentScore
+          break
+        case 'sosRank':
+          valueA = a.strengthOfSchedule.sosRank
+          valueB = b.strengthOfSchedule.sosRank
+          // For rank, lower is better, so flip the comparison
+          return sortDirection === 'asc' ? valueA - valueB : valueB - valueA
         default:
           if (selectedWeek === "season") {
             valueA = a.allPlayRecord.wins
@@ -182,6 +191,22 @@ function App() {
       )
     }
     return <span className="text-muted-foreground">0</span>
+  }
+
+  const SOSRatingBadge = ({ rating }: { rating: string }) => {
+    const colors = {
+      'Very Hard': 'bg-red-100 text-red-800 border-red-200',
+      'Hard': 'bg-orange-100 text-orange-800 border-orange-200',
+      'Average': 'bg-gray-100 text-gray-800 border-gray-200',
+      'Easy': 'bg-green-100 text-green-800 border-green-200',
+      'Very Easy': 'bg-blue-100 text-blue-800 border-blue-200'
+    }
+    
+    return (
+      <span className={`px-2 py-1 text-xs font-medium rounded-full border ${colors[rating as keyof typeof colors] || colors.Average}`}>
+        {rating}
+      </span>
+    )
   }
 
   const SortButton = ({ field, children }: { field: SortField; children: React.ReactNode }) => (
@@ -360,6 +385,16 @@ function App() {
                             <SortButton field="avgPoints">Avg Points</SortButton>
                           </TableHead>
                         )}
+                        {selectedWeek === "season" && (
+                          <>
+                            <TableHead className="text-center">
+                              <SortButton field="sosRank">SOS Rank</SortButton>
+                            </TableHead>
+                            <TableHead className="text-right">
+                              <SortButton field="sos">Opp Avg</SortButton>
+                            </TableHead>
+                          </>
+                        )}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -416,11 +451,104 @@ function App() {
                                 {team.averagePoints.toFixed(1)}
                               </TableCell>
                             )}
+                            {selectedWeek === "season" && (
+                              <>
+                                <TableCell className="text-center">
+                                  <div className="flex items-center justify-center gap-2">
+                                    <span className="font-medium">#{team.strengthOfSchedule.sosRank}</span>
+                                    <SOSRatingBadge rating={team.strengthOfSchedule.sosRating} />
+                                  </div>
+                                </TableCell>
+                                <TableCell className="text-right">
+                                  <div className="space-y-1">
+                                    <div className="font-mono text-sm">
+                                      {team.strengthOfSchedule.averageOpponentScore.toFixed(1)}
+                                    </div>
+                                    <div className="text-xs text-muted-foreground">
+                                      {(team.strengthOfSchedule.averageOpponentRecord * 100).toFixed(0)}% win rate
+                                    </div>
+                                  </div>
+                                </TableCell>
+                              </>
+                            )}
                           </TableRow>
                         )
                       })}
                     </TableBody>
                   </Table>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <Shield size={20} />
+                  Strength of Schedule Analysis
+                </CardTitle>
+                <CardDescription>
+                  Detailed breakdown of each team's opponent difficulty based on average opponent scoring and win rates
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {getSortedTeams().slice(0, 6).map((team) => (
+                    <div key={team.id} className="border rounded-lg p-4 space-y-3">
+                      <div className="flex items-center justify-between">
+                        <h4 className="font-medium">{team.name}</h4>
+                        <SOSRatingBadge rating={team.strengthOfSchedule.sosRating} />
+                      </div>
+                      
+                      <div className="space-y-2 text-sm">
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">SOS Rank:</span>
+                          <span className="font-medium">#{team.strengthOfSchedule.sosRank} of {currentLeague.teams.length}</span>
+                        </div>
+                        
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Avg Opponent Score:</span>
+                          <span className="font-mono">{team.strengthOfSchedule.averageOpponentScore.toFixed(1)} pts</span>
+                        </div>
+                        
+                        <div className="flex justify-between">
+                          <span className="text-muted-foreground">Avg Opponent Win Rate:</span>
+                          <span className="font-mono">{(team.strengthOfSchedule.averageOpponentRecord * 100).toFixed(0)}%</span>
+                        </div>
+                      </div>
+                      
+                      <div className="space-y-2">
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-1">Toughest Opponents:</p>
+                          <div className="flex flex-wrap gap-1">
+                            {team.strengthOfSchedule.toughestOpponents.slice(0, 2).map(opponent => (
+                              <span key={opponent} className="text-xs bg-red-50 text-red-700 px-2 py-1 rounded">
+                                {opponent}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                        
+                        <div>
+                          <p className="text-xs text-muted-foreground mb-1">Easiest Opponents:</p>
+                          <div className="flex flex-wrap gap-1">
+                            {team.strengthOfSchedule.easiestOpponents.slice(0, 2).map(opponent => (
+                              <span key={opponent} className="text-xs bg-green-50 text-green-700 px-2 py-1 rounded">
+                                {opponent}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                
+                <div className="text-xs text-muted-foreground space-y-1 pt-4 border-t">
+                  <p><strong>How Strength of Schedule is Calculated:</strong></p>
+                  <p>• <strong>Average Opponent Score:</strong> The mean scoring average of all teams you've faced</p>
+                  <p>• <strong>Average Opponent Win Rate:</strong> The mean win percentage of all teams you've faced</p>
+                  <p>• <strong>SOS Rating:</strong> Comparative difficulty ranking from Very Easy to Very Hard</p>
+                  <p>• Teams with higher opponent averages have faced tougher competition</p>
                 </div>
               </CardContent>
             </Card>
@@ -434,13 +562,16 @@ function App() {
                   <strong>All-Play Record:</strong> Shows what each team's record would be if they played against every other team in the league each week, rather than just one opponent.
                 </p>
                 <p>
+                  <strong>Strength of Schedule (SOS):</strong> Measures opponent difficulty based on average opponent scoring and win rates. Teams with tougher schedules may appear worse than they actually are.
+                </p>
+                <p>
                   <strong>Season View:</strong> Cumulative all-play records across all completed weeks. Difference shows teams that are unlucky (green ↑) vs. lucky (red ↓) based on schedule.
                 </p>
                 <p>
                   <strong>Weekly View:</strong> Individual week breakdown showing each team's all-play record for that specific week. Teams are ranked by their all-play wins for the selected week.
                 </p>
                 <p>
-                  <strong>Why it matters:</strong> Schedule strength and weekly matchup luck can mask true team performance. All-play records reveal which teams are genuinely strong vs. those riding favorable schedules.
+                  <strong>Why it matters:</strong> Schedule strength and weekly matchup luck can mask true team performance. All-play records and SOS analysis reveal which teams are genuinely strong vs. those riding favorable schedules.
                 </p>
                 <p>
                   <strong>Data Source:</strong> This analysis uses live data from ESPN's Fantasy Football API, including actual weekly scores and matchup results from your league.

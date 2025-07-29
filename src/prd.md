@@ -30,10 +30,20 @@
 - **Why it matters**: Reveals true team performance independent of schedule strength and weekly matchup luck
 - **Success criteria**: Accurate win/loss calculations that properly account for all head-to-head comparisons
 
+### Strength of Schedule Analysis
+- **What it does**: Analyzes each team's opponent difficulty based on average opponent scoring and win rates
+- **Why it matters**: Provides context for team performance by showing which teams have faced tougher or easier competition
+- **Success criteria**: Accurate calculation of opponent strength metrics with clear difficulty ratings
+
+### Weekly Breakdown View
+- **What it does**: Provides week-by-week analysis showing each team's all-play performance for individual weeks
+- **Why it matters**: Allows users to see performance trends and identify specific weeks where teams excelled or struggled
+- **Success criteria**: Accurate weekly calculations with intuitive navigation between weeks
+
 ### Comparative Analysis Display
-- **What it does**: Shows actual vs all-play records side-by-side with difference indicators
-- **Why it matters**: Makes it easy to identify over/under-performing teams and understand the impact of schedule luck
-- **Success criteria**: Clear visual distinction between lucky and unlucky teams with intuitive difference indicators
+- **What it does**: Shows actual vs all-play records side-by-side with difference indicators and strength of schedule metrics
+- **Why it matters**: Makes it easy to identify over/under-performing teams, understand schedule luck impact, and assess opponent difficulty
+- **Success criteria**: Clear visual distinction between lucky and unlucky teams with intuitive difference indicators and SOS ratings
 
 ## Design Direction
 
@@ -128,7 +138,8 @@
 
 ### Data Processing
 - Calculate all-play records efficiently for up to 20 teams across 17 weeks
-- Sort and rank teams by multiple criteria
+- Calculate strength of schedule metrics including opponent averages and difficulty ratings
+- Sort and rank teams by multiple criteria including SOS rankings
 - Maintain data consistency during user interactions
 
 ### State Management
@@ -139,5 +150,6 @@
 ## Success Metrics
 - Users successfully connect to their ESPN leagues
 - All-play calculations are mathematically accurate
-- Interface clearly communicates performance insights
-- Users gain actionable insights about their league's true standings
+- Strength of schedule analysis provides meaningful insights into opponent difficulty
+- Interface clearly communicates performance insights including SOS context
+- Users gain actionable insights about their league's true standings and schedule impacts
