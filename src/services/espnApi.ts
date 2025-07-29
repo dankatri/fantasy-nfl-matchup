@@ -6,9 +6,10 @@
 export interface ESPNTeam {
   id: number
   abbrev: string
-  location: string
-  nickname: string
-  owners: Array<{
+  location?: string
+  nickname?: string
+  name?: string
+  owners?: Array<{
     firstName: string
     lastName: string
   }>
@@ -122,6 +123,9 @@ export async function fetchESPNLeague(leagueId: string, seasonYear: number = 202
 export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
   const { info, teams, schedule } = espnData
   
+  // Debug: Log team structure to help with troubleshooting
+  console.log('ESPN Teams data structure:', teams.slice(0, 2))
+  
   // Initialize team data structure
   const processedTeams: Map<number, ProcessedTeamData> = new Map()
   
@@ -130,9 +134,35 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
       ? `${team.owners[0].firstName} ${team.owners[0].lastName}`
       : 'Unknown Owner'
     
+    // Try different ways to get team name from ESPN API
+    let teamName = 'Unknown Team'
+    
+    // ESPN API can have different team name structures
+    if (team.name) {
+      teamName = team.name
+    } else if (team.location && team.nickname) {
+      teamName = `${team.location} ${team.nickname}`.trim()
+    } else if (team.location) {
+      teamName = team.location.trim()
+    } else if (team.nickname) {
+      teamName = team.nickname.trim()
+    } else if (team.abbrev) {
+      teamName = team.abbrev.trim()
+    } else {
+      // Last resort: use owner name + Team ID
+      teamName = `${ownerName}'s Team`
+    }
+    
+    // Clean up empty names
+    if (!teamName || teamName.trim() === '' || teamName === 'undefined undefined') {
+      teamName = `Team ${team.id}`
+    }
+    
+    console.log(`Team ${team.id}: location="${team.location}", nickname="${team.nickname}", name="${team.name}", abbrev="${team.abbrev}" → final name: "${teamName}"`)
+    
     processedTeams.set(team.id, {
       id: team.id.toString(),
-      name: `${team.location} ${team.nickname}`,
+      name: teamName,
       actualRecord: { wins: 0, losses: 0, ties: 0 },
       allPlayRecord: { wins: 0, losses: 0, ties: 0 },
       totalPoints: 0,
