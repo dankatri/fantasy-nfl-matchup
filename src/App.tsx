@@ -12,6 +12,7 @@ import { Trophy, TrendUp, TrendDown, ChartBar, MagnifyingGlass, ArrowClockwise, 
 import { toast } from "sonner"
 import { fetchESPNLeague, processESPNData, validateLeagueId, type ProcessedLeagueData, type ProcessedTeamData } from "@/services/espnApi"
 import { HeadToHeadMatrix } from "@/components/HeadToHeadMatrix"
+import { TradeAnalyzer } from "@/components/TradeAnalyzer"
 
 type SortField = 'name' | 'actualWins' | 'allPlayWins' | 'totalPoints' | 'avgPoints' | 'difference' | 'sos' | 'sosRank'
 
@@ -568,6 +569,8 @@ function App() {
                 <HeadToHeadMatrix teams={currentLeague.teams} />
               </CardContent>
             </Card>
+
+            <TradeAnalyzer teams={currentLeague.teams} />
 
             <Card>
               <CardHeader>

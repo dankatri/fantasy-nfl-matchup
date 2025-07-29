@@ -45,6 +45,11 @@
 - **Why it matters**: Reveals specific matchup advantages and historical performance between any two teams, helping identify consistent patterns
 - **Success criteria**: Accurate head-to-head records with win/loss counts, point differentials, and clear visual indicators for winning/losing records
 
+### Trade Analyzer & Team Needs Assessment
+- **What it does**: Analyzes team rosters to identify positional strengths, weaknesses, and trade opportunities, generating fair trade suggestions between teams
+- **Why it matters**: Helps managers identify optimal trades by matching team needs with available players, providing fairness analysis and market insights
+- **Success criteria**: Accurate roster analysis with meaningful trade suggestions that consider team needs, player values, and trade fairness
+
 ### Comparative Analysis Display
 - **What it does**: Shows actual vs all-play records side-by-side with difference indicators and strength of schedule metrics
 - **Why it matters**: Makes it easy to identify over/under-performing teams, understand schedule luck impact, and assess opponent difficulty
