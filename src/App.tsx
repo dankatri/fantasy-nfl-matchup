@@ -7,35 +7,20 @@ import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
-import { Trophy, TrendingUp, TrendingDown, BarChart3, Search, RefreshCw } from "@phosphor-icons/react"
+import { Trophy, TrendingUp, TrendingDown, BarChart3, Search, RefreshCw, Warning } from "@phosphor-icons/react"
 import { toast } from "sonner"
-
-interface TeamData {
-  id: string
-  name: string
-  actualRecord: { wins: number; losses: number }
-  allPlayRecord: { wins: number; losses: number }
-  totalPoints: number
-  averagePoints: number
-  weeklyScores: number[]
-}
-
-interface LeagueData {
-  id: string
-  name: string
-  teams: TeamData[]
-  currentWeek: number
-}
+import { fetchESPNLeague, processESPNData, validateLeagueId, type ProcessedLeagueData, type ProcessedTeamData } from "@/services/espnApi"
 
 type SortField = 'name' | 'actualWins' | 'allPlayWins' | 'totalPoints' | 'avgPoints' | 'difference'
 
 function App() {
   const [leagueId, setLeagueId] = useState("")
+  const [seasonYear, setSeasonYear] = useState("2024")
   const [loading, setLoading] = useState(false)
-  const [currentLeague, setCurrentLeague] = useState<LeagueData | null>(null)
+  const [currentLeague, setCurrentLeague] = useState<ProcessedLeagueData | null>(null)
   const [sortField, setSortField] = useState<SortField>('allPlayWins')
   const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc')
-  const [savedLeagues, setSavedLeagues] = useKV<string[]>("saved-leagues", [])
+  const [savedLeagues, setSavedLeagues] = useKV<Array<{id: string, name: string, year: string}>>("saved-leagues", [])
 
   const handleSort = (field: SortField) => {
     if (sortField === field) {
@@ -46,111 +31,61 @@ function App() {
     }
   }
 
-  const calculateAllPlayRecord = (teamScores: number[], allScores: number[][]): { wins: number; losses: number } => {
-    let wins = 0
-    let losses = 0
-    
-    teamScores.forEach((score, week) => {
-      if (score > 0) {
-        allScores[week]?.forEach((opponentScore, opponentIndex) => {
-          if (opponentScore > 0 && opponentScore !== score) {
-            if (score > opponentScore) {
-              wins++
-            } else {
-              losses++
-            }
-          }
-        })
-      }
-    })
-    
-    return { wins, losses }
-  }
-
-  const mockESPNData = (leagueId: string): LeagueData => {
-    const teamNames = [
-      "Thunder Bolts", "Fire Dragons", "Steel Titans", "Lightning Wolves", 
-      "Iron Eagles", "Storm Hawks", "Blazing Bulls", "Venom Vipers",
-      "Golden Lions", "Silver Sharks", "Crimson Knights", "Shadow Panthers"
-    ]
-    
-    const teams: TeamData[] = teamNames.slice(0, 10).map((name, index) => {
-      // Create more realistic score distribution
-      const baseAvg = 95 + (Math.random() * 35)
-      const weeklyScores = Array.from({ length: 14 }, () => {
-        const variance = (Math.random() - 0.5) * 40
-        return Math.round((baseAvg + variance) * 10) / 10
-      })
-      
-      // Generate realistic actual records (some teams get lucky/unlucky)
-      const skillLevel = baseAvg / 130 // Normalize to 0-1
-      const luckFactor = (Math.random() - 0.5) * 0.4 // -0.2 to +0.2
-      const winProbability = Math.max(0.1, Math.min(0.9, skillLevel + luckFactor))
-      const actualWins = Math.floor(winProbability * 14)
-      const actualLosses = 14 - actualWins
-      
-      return {
-        id: `team-${index}`,
-        name,
-        actualRecord: { wins: actualWins, losses: actualLosses },
-        allPlayRecord: { wins: 0, losses: 0 },
-        totalPoints: weeklyScores.reduce((sum, score) => sum + score, 0),
-        averagePoints: weeklyScores.reduce((sum, score) => sum + score, 0) / weeklyScores.length,
-        weeklyScores
-      }
-    })
-
-    const allScores = Array.from({ length: 14 }, (_, week) => 
-      teams.map(team => team.weeklyScores[week])
-    )
-
-    teams.forEach(team => {
-      team.allPlayRecord = calculateAllPlayRecord(team.weeklyScores, allScores)
-    })
-
-    return {
-      id: leagueId,
-      name: `Fantasy League ${leagueId}`,
-      teams,
-      currentWeek: 14
-    }
-  }
-
   const analyzeLeague = async () => {
     if (!leagueId.trim()) {
       toast.error("Please enter a league ID")
       return
     }
 
+    if (!validateLeagueId(leagueId)) {
+      toast.error("Please enter a valid ESPN League ID (6-12 digits)")
+      return
+    }
+
     setLoading(true)
     try {
-      await new Promise(resolve => setTimeout(resolve, 1500))
+      // Fetch real ESPN data
+      const espnData = await fetchESPNLeague(leagueId.trim(), parseInt(seasonYear))
+      const processedData = processESPNData(espnData)
       
-      const leagueData = mockESPNData(leagueId)
-      setCurrentLeague(leagueData)
+      setCurrentLeague(processedData)
       
-      if (!savedLeagues.includes(leagueId)) {
-        setSavedLeagues(current => [...current, leagueId])
-      }
+      // Save league to quick access
+      const leagueInfo = { id: leagueId.trim(), name: processedData.name, year: seasonYear }
+      setSavedLeagues(current => {
+        const filtered = current.filter(saved => !(saved.id === leagueInfo.id && saved.year === leagueInfo.year))
+        return [leagueInfo, ...filtered].slice(0, 5) // Keep only 5 recent leagues
+      })
       
-      toast.success(`Analyzed ${leagueData.name} successfully!`)
+      toast.success(`Analyzed ${processedData.name} successfully! Found ${processedData.weeksCompleted} completed weeks.`)
     } catch (error) {
-      toast.error("Failed to load league data. Please check your league ID.")
+      console.error('ESPN API Error:', error)
+      if (error instanceof Error) {
+        toast.error(error.message)
+      } else {
+        toast.error("Failed to load league data. Please check your league ID and try again.")
+      }
     } finally {
       setLoading(false)
     }
   }
 
-  const loadSavedLeague = async (savedId: string) => {
-    setLeagueId(savedId)
+  const loadSavedLeague = async (savedLeague: {id: string, name: string, year: string}) => {
+    setLeagueId(savedLeague.id)
+    setSeasonYear(savedLeague.year)
     setLoading(true)
     try {
-      await new Promise(resolve => setTimeout(resolve, 800))
-      const leagueData = mockESPNData(savedId)
-      setCurrentLeague(leagueData)
+      const espnData = await fetchESPNLeague(savedLeague.id, parseInt(savedLeague.year))
+      const processedData = processESPNData(espnData)
+      setCurrentLeague(processedData)
       toast.success("League reloaded!")
     } catch (error) {
-      toast.error("Failed to reload league")
+      console.error('ESPN API Error:', error)
+      if (error instanceof Error) {
+        toast.error(error.message)
+      } else {
+        toast.error("Failed to reload league")
+      }
     } finally {
       setLoading(false)
     }
@@ -196,7 +131,7 @@ function App() {
     })
   }
 
-  const getRecordDifference = (team: TeamData) => {
+  const getRecordDifference = (team: ProcessedTeamData) => {
     return team.allPlayRecord.wins - team.actualRecord.wins
   }
 
@@ -240,7 +175,7 @@ function App() {
         <div className="text-center space-y-2">
           <h1 className="text-4xl font-bold text-foreground">Fantasy NFL Standings Simulator</h1>
           <p className="text-lg text-muted-foreground">
-            Discover what your league standings would look like if every team played every other team each week
+            Connect your ESPN league to see what standings would look like if every team played every other team each week
           </p>
         </div>
 
@@ -255,18 +190,35 @@ function App() {
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
-            <div className="flex gap-2">
-              <Input
-                placeholder="Enter ESPN League ID (e.g., 123456789)"
-                value={leagueId}
-                onChange={(e) => setLeagueId(e.target.value)}
-                className="flex-1"
-                id="league-id"
-              />
-              <Button onClick={analyzeLeague} disabled={loading}>
-                {loading ? <RefreshCw className="animate-spin" size={16} /> : <BarChart3 size={16} />}
-                {loading ? "Analyzing..." : "Analyze"}
-              </Button>
+            <div className="space-y-3">
+              <div className="flex gap-2">
+                <Input
+                  placeholder="Enter ESPN League ID (e.g., 123456789)"
+                  value={leagueId}
+                  onChange={(e) => setLeagueId(e.target.value)}
+                  className="flex-1"
+                  id="league-id"
+                />
+                <Input
+                  placeholder="Year"
+                  value={seasonYear}
+                  onChange={(e) => setSeasonYear(e.target.value)}
+                  className="w-20"
+                  id="season-year"
+                />
+                <Button onClick={analyzeLeague} disabled={loading}>
+                  {loading ? <RefreshCw className="animate-spin" size={16} /> : <BarChart3 size={16} />}
+                  {loading ? "Analyzing..." : "Analyze"}
+                </Button>
+              </div>
+              
+              <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-3 flex items-start gap-2">
+                <Warning size={16} className="text-yellow-600 mt-0.5 flex-shrink-0" />
+                <div className="text-sm text-yellow-800">
+                  <p className="font-medium mb-1">Important: Only Public Leagues Supported</p>
+                  <p>This tool can only access ESPN leagues that are set to "Public". Private leagues require authentication that isn't supported in this web app.</p>
+                </div>
+              </div>
             </div>
 
             <div className="text-xs text-muted-foreground space-y-1">
@@ -274,22 +226,24 @@ function App() {
               <p>1. Go to your ESPN Fantasy Football league page</p>
               <p>2. Look at the URL - the league ID is the long number after "leagueId="</p>
               <p>3. Example: fantasy.espn.com/football/league?leagueId=<strong>123456789</strong></p>
-              <p className="text-yellow-600">Note: This demo uses simulated data for demonstration purposes.</p>
+              <p><strong>Making your league public:</strong></p>
+              <p>1. Go to League Settings → Basic Settings</p>
+              <p>2. Change "Make League Viewable to Public" to "Yes"</p>
             </div>
             
             {savedLeagues.length > 0 && (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">Quick access to analyzed leagues:</p>
                 <div className="flex flex-wrap gap-2">
-                  {savedLeagues.map(savedId => (
+                  {savedLeagues.map(saved => (
                     <Button
-                      key={savedId}
+                      key={`${saved.id}-${saved.year}`}
                       variant="outline"
                       size="sm"
-                      onClick={() => loadSavedLeague(savedId)}
+                      onClick={() => loadSavedLeague(saved)}
                       disabled={loading}
                     >
-                      League {savedId}
+                      {saved.name} ({saved.year})
                     </Button>
                   ))}
                 </div>
@@ -321,7 +275,7 @@ function App() {
                   {currentLeague.name}
                 </CardTitle>
                 <CardDescription>
-                  All-Play analysis shows how teams would rank if they played every opponent each week
+                  All-Play analysis shows how teams would rank if they played every opponent each week • {currentLeague.weeksCompleted} weeks completed
                 </CardDescription>
               </CardHeader>
               <CardContent>
@@ -356,15 +310,24 @@ function App() {
                         return (
                           <TableRow key={team.id}>
                             <TableCell className="font-medium">{index + 1}</TableCell>
-                            <TableCell className="font-medium">{team.name}</TableCell>
+                            <TableCell className="font-medium">
+                              <div>
+                                <div className="font-medium">{team.name}</div>
+                                {team.ownerName && (
+                                  <div className="text-xs text-muted-foreground">{team.ownerName}</div>
+                                )}
+                              </div>
+                            </TableCell>
                             <TableCell className="text-center">
                               <Badge variant="outline">
                                 {team.actualRecord.wins}-{team.actualRecord.losses}
+                                {team.actualRecord.ties > 0 && `-${team.actualRecord.ties}`}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-center">
                               <Badge variant="default">
                                 {team.allPlayRecord.wins}-{team.allPlayRecord.losses}
+                                {team.allPlayRecord.ties > 0 && `-${team.allPlayRecord.ties}`}
                               </Badge>
                             </TableCell>
                             <TableCell className="text-center">
@@ -398,6 +361,9 @@ function App() {
                 </p>
                 <p>
                   <strong>Why it matters:</strong> Schedule strength and weekly matchup luck can mask true team performance. All-play records reveal which teams are genuinely strong vs. those riding favorable schedules.
+                </p>
+                <p>
+                  <strong>Data Source:</strong> This analysis uses live data from ESPN's Fantasy Football API, including actual weekly scores and matchup results from your league.
                 </p>
               </CardContent>
             </Card>
