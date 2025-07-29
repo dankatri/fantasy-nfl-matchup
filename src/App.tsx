@@ -8,9 +8,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
-import { Trophy, TrendUp, TrendDown, ChartBar, MagnifyingGlass, ArrowClockwise, Warning, Calendar, Target, Shield } from "@phosphor-icons/react"
+import { Trophy, TrendUp, TrendDown, ChartBar, MagnifyingGlass, ArrowClockwise, Warning, Calendar, Target, Shield, UsersFour } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { fetchESPNLeague, processESPNData, validateLeagueId, type ProcessedLeagueData, type ProcessedTeamData } from "@/services/espnApi"
+import { HeadToHeadMatrix } from "@/components/HeadToHeadMatrix"
 
 type SortField = 'name' | 'actualWins' | 'allPlayWins' | 'totalPoints' | 'avgPoints' | 'difference' | 'sos' | 'sosRank'
 
@@ -550,6 +551,21 @@ function App() {
                   <p>• <strong>SOS Rating:</strong> Comparative difficulty ranking from Very Easy to Very Hard</p>
                   <p>• Teams with higher opponent averages have faced tougher competition</p>
                 </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <UsersFour size={20} />
+                  Head-to-Head Matchup Matrix
+                </CardTitle>
+                <CardDescription>
+                  Complete breakdown of every team's record against every other team in actual games played
+                </CardDescription>
+              </CardHeader>
+              <CardContent>
+                <HeadToHeadMatrix teams={currentLeague.teams} />
               </CardContent>
             </Card>
 

@@ -40,6 +40,11 @@
 - **Why it matters**: Allows users to see performance trends and identify specific weeks where teams excelled or struggled
 - **Success criteria**: Accurate weekly calculations with intuitive navigation between weeks
 
+### Head-to-Head Matchup Matrix
+- **What it does**: Displays a comprehensive matrix showing every team's record against every other team in actual games played
+- **Why it matters**: Reveals specific matchup advantages and historical performance between any two teams, helping identify consistent patterns
+- **Success criteria**: Accurate head-to-head records with win/loss counts, point differentials, and clear visual indicators for winning/losing records
+
 ### Comparative Analysis Display
 - **What it does**: Shows actual vs all-play records side-by-side with difference indicators and strength of schedule metrics
 - **Why it matters**: Makes it easy to identify over/under-performing teams, understand schedule luck impact, and assess opponent difficulty

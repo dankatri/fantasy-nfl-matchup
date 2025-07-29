@@ -55,6 +55,14 @@ export interface ESPNLeagueData {
   schedule: ESPNMatchup[]
 }
 
+export interface HeadToHeadRecord {
+  wins: number
+  losses: number
+  ties: number
+  pointsFor: number
+  pointsAgainst: number
+}
+
 export interface ProcessedTeamData {
   id: string
   name: string
@@ -65,6 +73,7 @@ export interface ProcessedTeamData {
   weeklyScores: number[]
   ownerName: string
   weeklyAllPlayRecords: Array<{ wins: number; losses: number; ties: number }>
+  headToHeadRecords: Record<string, HeadToHeadRecord> // opponent team ID -> H2H record
   strengthOfSchedule: {
     averageOpponentScore: number
     averageOpponentRecord: number
@@ -274,6 +283,7 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
       weeklyScores: [],
       ownerName,
       weeklyAllPlayRecords: [],
+      headToHeadRecords: {},
       strengthOfSchedule: {
         averageOpponentScore: 0,
         averageOpponentRecord: 0,
@@ -312,15 +322,38 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
       const homeTeam = processedTeams.get(matchup.home.teamId)
       
       if (awayTeam && homeTeam) {
+        // Initialize H2H records if they don't exist
+        if (!awayTeam.headToHeadRecords[homeTeam.id]) {
+          awayTeam.headToHeadRecords[homeTeam.id] = { wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 }
+        }
+        if (!homeTeam.headToHeadRecords[awayTeam.id]) {
+          homeTeam.headToHeadRecords[awayTeam.id] = { wins: 0, losses: 0, ties: 0, pointsFor: 0, pointsAgainst: 0 }
+        }
+
+        const awayH2H = awayTeam.headToHeadRecords[homeTeam.id]
+        const homeH2H = homeTeam.headToHeadRecords[awayTeam.id]
+
+        // Update H2H records
+        awayH2H.pointsFor += matchup.away.totalPoints
+        awayH2H.pointsAgainst += matchup.home.totalPoints
+        homeH2H.pointsFor += matchup.home.totalPoints
+        homeH2H.pointsAgainst += matchup.away.totalPoints
+
         if (matchup.away.totalPoints > matchup.home.totalPoints) {
           awayTeam.actualRecord.wins++
           homeTeam.actualRecord.losses++
+          awayH2H.wins++
+          homeH2H.losses++
         } else if (matchup.home.totalPoints > matchup.away.totalPoints) {
           homeTeam.actualRecord.wins++
           awayTeam.actualRecord.losses++
+          homeH2H.wins++
+          awayH2H.losses++
         } else {
           awayTeam.actualRecord.ties++
           homeTeam.actualRecord.ties++
+          awayH2H.ties++
+          homeH2H.ties++
         }
       }
     }
