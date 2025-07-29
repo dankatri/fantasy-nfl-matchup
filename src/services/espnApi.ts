@@ -9,10 +9,24 @@ export interface ESPNTeam {
   location?: string
   nickname?: string
   name?: string
-  owners?: Array<{
-    firstName: string
-    lastName: string
+  owners?: Array<string | {
+    firstName?: string
+    lastName?: string
+    displayName?: string
+    id?: string
   }>
+  primaryOwner?: {
+    firstName?: string
+    lastName?: string
+    displayName?: string
+    id?: string
+  }
+  ownerInfo?: {
+    firstName?: string
+    lastName?: string
+    displayName?: string
+    id?: string
+  }
 }
 
 export interface ESPNMatchup {
@@ -77,9 +91,9 @@ export async function fetchESPNLeague(leagueId: string, seasonYear: number = 202
   const baseUrl = 'https://lm-api-reads.fantasy.espn.com/apis/v3/games/ffl/seasons'
   
   try {
-    // Fetch league info and teams
+    // Fetch league info and teams with owner information
     const leagueResponse = await fetch(
-      `${baseUrl}/${seasonYear}/segments/0/leagues/${leagueId}?view=mTeam&view=mSettings`
+      `${baseUrl}/${seasonYear}/segments/0/leagues/${leagueId}?view=mTeam&view=mRoster&view=mSettings&view=mLiveScoring`
     )
     
     if (!leagueResponse.ok) {
@@ -90,6 +104,19 @@ export async function fetchESPNLeague(leagueId: string, seasonYear: number = 202
     }
     
     const leagueData = await leagueResponse.json()
+    
+    // Try to fetch additional member data for owner names
+    let memberData = null
+    try {
+      const memberResponse = await fetch(
+        `${baseUrl}/${seasonYear}/segments/0/leagues/${leagueId}?view=mMembers`
+      )
+      if (memberResponse.ok) {
+        memberData = await memberResponse.json()
+      }
+    } catch (error) {
+      console.log('Could not fetch member data:', error)
+    }
     
     // Fetch schedule data for all completed weeks
     const scheduleResponse = await fetch(
@@ -102,6 +129,21 @@ export async function fetchESPNLeague(leagueId: string, seasonYear: number = 202
     
     const scheduleData = await scheduleResponse.json()
     
+    // Merge member data with team data if available
+    const enrichedTeams = leagueData.teams.map((team: any) => {
+      if (memberData?.members && team.owners && team.owners.length > 0) {
+        const ownerId = team.owners[0]
+        const memberInfo = memberData.members.find((member: any) => member.id === ownerId)
+        if (memberInfo) {
+          return {
+            ...team,
+            ownerInfo: memberInfo
+          }
+        }
+      }
+      return team
+    })
+    
     return {
       info: {
         id: leagueData.id,
@@ -110,7 +152,7 @@ export async function fetchESPNLeague(leagueId: string, seasonYear: number = 202
         currentMatchupPeriod: leagueData.status.currentMatchupPeriod,
         scoringPeriodId: leagueData.scoringPeriodId
       },
-      teams: leagueData.teams,
+      teams: enrichedTeams,
       schedule: scheduleData.schedule || []
     }
     
@@ -139,9 +181,62 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
   const processedTeams: Map<number, ProcessedTeamData> = new Map()
   
   teams.forEach(team => {
-    const ownerName = team.owners && team.owners.length > 0 
-      ? `${team.owners[0].firstName} ${team.owners[0].lastName}`
-      : 'Unknown Owner'
+    // Handle different ESPN API owner data structures
+    let ownerName = 'Unknown Owner'
+    
+    // Try multiple sources for owner information
+    if (team.ownerInfo) {
+      const owner = team.ownerInfo
+      if (owner.displayName) {
+        ownerName = owner.displayName.trim()
+      } else if (owner.firstName && owner.lastName) {
+        ownerName = `${owner.firstName} ${owner.lastName}`.trim()
+      } else if (owner.firstName) {
+        ownerName = owner.firstName.trim()
+      } else if (owner.lastName) {
+        ownerName = owner.lastName.trim()
+      }
+    } else if (team.owners && team.owners.length > 0) {
+      const owner = team.owners[0]
+      if (typeof owner === 'string') {
+        // Sometimes owners is just an array of IDs
+        ownerName = `Owner ${owner}`
+      } else if (owner && typeof owner === 'object') {
+        if (owner.displayName) {
+          ownerName = owner.displayName.trim()
+        } else if (owner.firstName && owner.lastName) {
+          ownerName = `${owner.firstName} ${owner.lastName}`.trim()
+        } else if (owner.firstName) {
+          ownerName = owner.firstName.trim()
+        } else if (owner.lastName) {
+          ownerName = owner.lastName.trim()
+        }
+      }
+    } else if (team.primaryOwner) {
+      const owner = team.primaryOwner
+      if (owner.displayName) {
+        ownerName = owner.displayName.trim()
+      } else if (owner.firstName && owner.lastName) {
+        ownerName = `${owner.firstName} ${owner.lastName}`.trim()
+      } else if (owner.firstName) {
+        ownerName = owner.firstName.trim()
+      } else if (owner.lastName) {
+        ownerName = owner.lastName.trim()
+      }
+    }
+    
+    // Clean up any undefined/null values
+    if (!ownerName || ownerName === 'undefined undefined' || ownerName === 'null null' || ownerName.trim() === '') {
+      ownerName = `Team ${team.id} Owner`
+    }
+    
+    // Debug: Log owner structure to help with troubleshooting
+    console.log(`Team ${team.id} owner data:`, { 
+      owners: team.owners, 
+      primaryOwner: team.primaryOwner, 
+      ownerInfo: team.ownerInfo,
+      finalName: ownerName 
+    })
     
     // Try different ways to get team name from ESPN API
     let teamName = 'Unknown Team'
