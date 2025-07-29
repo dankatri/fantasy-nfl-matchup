@@ -50,6 +50,7 @@ export interface ProcessedTeamData {
   averagePoints: number
   weeklyScores: number[]
   ownerName: string
+  weeklyAllPlayRecords: Array<{ wins: number; losses: number; ties: number }>
 }
 
 export interface ProcessedLeagueData {
@@ -168,7 +169,8 @@ export function processESPNData(espnData: ESPNLeagueData): ProcessedLeagueData {
       totalPoints: 0,
       averagePoints: 0,
       weeklyScores: [],
-      ownerName
+      ownerName,
+      weeklyAllPlayRecords: []
     })
   })
   
@@ -250,33 +252,46 @@ function calculateAllPlayRecords(
 ): void {
   teams.forEach(team => {
     const teamId = parseInt(team.id)
-    let wins = 0
-    let losses = 0
-    let ties = 0
+    let totalWins = 0
+    let totalLosses = 0
+    let totalTies = 0
+    
+    // Initialize weekly all-play records array
+    team.weeklyAllPlayRecords = []
     
     // For each week, compare this team's score against all other teams' scores
     for (let week = 1; week <= maxWeek; week++) {
       const weekScores = weeklyScores.get(week)
-      if (!weekScores) continue
+      let weekWins = 0
+      let weekLosses = 0
+      let weekTies = 0
       
-      const teamScore = weekScores.get(teamId)
-      if (!teamScore || teamScore === 0) continue // Skip weeks where team didn't play
-      
-      // Compare against all other teams
-      weekScores.forEach((opponentScore, opponentId) => {
-        if (opponentId === teamId || opponentScore === 0) return // Skip self and bye weeks
-        
-        if (teamScore > opponentScore) {
-          wins++
-        } else if (teamScore < opponentScore) {
-          losses++
-        } else {
-          ties++
+      if (weekScores) {
+        const teamScore = weekScores.get(teamId)
+        if (teamScore && teamScore > 0) { // Only process weeks where team played
+          // Compare against all other teams
+          weekScores.forEach((opponentScore, opponentId) => {
+            if (opponentId === teamId || opponentScore === 0) return // Skip self and bye weeks
+            
+            if (teamScore > opponentScore) {
+              weekWins++
+              totalWins++
+            } else if (teamScore < opponentScore) {
+              weekLosses++
+              totalLosses++
+            } else {
+              weekTies++
+              totalTies++
+            }
+          })
         }
-      })
+      }
+      
+      // Store weekly record
+      team.weeklyAllPlayRecords.push({ wins: weekWins, losses: weekLosses, ties: weekTies })
     }
     
-    team.allPlayRecord = { wins, losses, ties }
+    team.allPlayRecord = { wins: totalWins, losses: totalLosses, ties: totalTies }
   })
 }
 

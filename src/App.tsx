@@ -4,10 +4,11 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Toaster } from "@/components/ui/sonner"
-import { Trophy, TrendingUp, TrendingDown, BarChart3, Search, RefreshCw, Warning } from "@phosphor-icons/react"
+import { Trophy, TrendUp, TrendDown, ChartBar, MagnifyingGlass, ArrowClockwise, Warning, Calendar } from "@phosphor-icons/react"
 import { toast } from "sonner"
 import { fetchESPNLeague, processESPNData, validateLeagueId, type ProcessedLeagueData, type ProcessedTeamData } from "@/services/espnApi"
 
@@ -16,6 +17,7 @@ type SortField = 'name' | 'actualWins' | 'allPlayWins' | 'totalPoints' | 'avgPoi
 function App() {
   const [leagueId, setLeagueId] = useState("")
   const [seasonYear, setSeasonYear] = useState("2024")
+  const [selectedWeek, setSelectedWeek] = useState<string>("season")
   const [loading, setLoading] = useState(false)
   const [currentLeague, setCurrentLeague] = useState<ProcessedLeagueData | null>(null)
   const [sortField, setSortField] = useState<SortField>('allPlayWins')
@@ -49,10 +51,12 @@ function App() {
       const processedData = processESPNData(espnData)
       
       setCurrentLeague(processedData)
+      setSelectedWeek("season") // Reset to season view when loading new league
       
       // Save league to quick access
       const leagueInfo = { id: leagueId.trim(), name: processedData.name, year: seasonYear }
       setSavedLeagues(current => {
+        if (!current) return [leagueInfo]
         const filtered = current.filter(saved => !(saved.id === leagueInfo.id && saved.year === leagueInfo.year))
         return [leagueInfo, ...filtered].slice(0, 5) // Keep only 5 recent leagues
       })
@@ -78,6 +82,7 @@ function App() {
       const espnData = await fetchESPNLeague(savedLeague.id, parseInt(savedLeague.year))
       const processedData = processESPNData(espnData)
       setCurrentLeague(processedData)
+      setSelectedWeek("season") // Reset to season view when loading new league
       toast.success("League reloaded!")
     } catch (error) {
       console.error('ESPN API Error:', error)
@@ -107,24 +112,49 @@ function App() {
           valueB = b.actualRecord.wins
           break
         case 'allPlayWins':
-          valueA = a.allPlayRecord.wins
-          valueB = b.allPlayRecord.wins
+          if (selectedWeek === "season") {
+            valueA = a.allPlayRecord.wins
+            valueB = b.allPlayRecord.wins
+          } else {
+            const weekIndex = parseInt(selectedWeek) - 1
+            valueA = a.weeklyAllPlayRecords[weekIndex]?.wins || 0
+            valueB = b.weeklyAllPlayRecords[weekIndex]?.wins || 0
+          }
           break
         case 'totalPoints':
-          valueA = a.totalPoints
-          valueB = b.totalPoints
+          if (selectedWeek === "season") {
+            valueA = a.totalPoints
+            valueB = b.totalPoints
+          } else {
+            const weekIndex = parseInt(selectedWeek) - 1
+            valueA = a.weeklyScores[weekIndex] || 0
+            valueB = b.weeklyScores[weekIndex] || 0
+          }
           break
         case 'avgPoints':
           valueA = a.averagePoints
           valueB = b.averagePoints
           break
         case 'difference':
-          valueA = a.allPlayRecord.wins - a.actualRecord.wins
-          valueB = b.allPlayRecord.wins - b.actualRecord.wins
+          if (selectedWeek === "season") {
+            valueA = a.allPlayRecord.wins - a.actualRecord.wins
+            valueB = b.allPlayRecord.wins - b.actualRecord.wins
+          } else {
+            // For weekly view, difference doesn't apply the same way
+            const weekIndex = parseInt(selectedWeek) - 1
+            valueA = a.weeklyAllPlayRecords[weekIndex]?.wins || 0
+            valueB = b.weeklyAllPlayRecords[weekIndex]?.wins || 0
+          }
           break
         default:
-          valueA = a.allPlayRecord.wins
-          valueB = b.allPlayRecord.wins
+          if (selectedWeek === "season") {
+            valueA = a.allPlayRecord.wins
+            valueB = b.allPlayRecord.wins
+          } else {
+            const weekIndex = parseInt(selectedWeek) - 1
+            valueA = a.weeklyAllPlayRecords[weekIndex]?.wins || 0
+            valueB = b.weeklyAllPlayRecords[weekIndex]?.wins || 0
+          }
       }
       
       return sortDirection === 'asc' ? valueA - valueB : valueB - valueA
@@ -139,14 +169,14 @@ function App() {
     if (difference > 0) {
       return (
         <div className="flex items-center gap-1 text-accent">
-          <TrendingUp size={16} />
+          <TrendUp size={16} />
           <span className="font-medium">+{difference}</span>
         </div>
       )
     } else if (difference < 0) {
       return (
         <div className="flex items-center gap-1 text-destructive">
-          <TrendingDown size={16} />
+          <TrendDown size={16} />
           <span className="font-medium">{difference}</span>
         </div>
       )
@@ -182,7 +212,7 @@ function App() {
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
-              <Search size={20} />
+              <MagnifyingGlass size={20} />
               League Analysis
             </CardTitle>
             <CardDescription>
@@ -207,7 +237,7 @@ function App() {
                   id="season-year"
                 />
                 <Button onClick={analyzeLeague} disabled={loading}>
-                  {loading ? <RefreshCw className="animate-spin" size={16} /> : <BarChart3 size={16} />}
+                  {loading ? <ArrowClockwise className="animate-spin" size={16} /> : <ChartBar size={16} />}
                   {loading ? "Analyzing..." : "Analyze"}
                 </Button>
               </div>
@@ -231,7 +261,7 @@ function App() {
               <p>2. Change "Make League Viewable to Public" to "Yes"</p>
             </div>
             
-            {savedLeagues.length > 0 && (
+            {savedLeagues && savedLeagues.length > 0 && (
               <div className="space-y-2">
                 <p className="text-sm text-muted-foreground">Quick access to analyzed leagues:</p>
                 <div className="flex flex-wrap gap-2">
@@ -278,7 +308,25 @@ function App() {
                   All-Play analysis shows how teams would rank if they played every opponent each week • {currentLeague.weeksCompleted} weeks completed
                 </CardDescription>
               </CardHeader>
-              <CardContent>
+              <CardContent className="space-y-4">
+                <div className="flex items-center gap-3">
+                  <Calendar size={16} className="text-muted-foreground" />
+                  <span className="text-sm font-medium">View:</span>
+                  <Select value={selectedWeek} onValueChange={setSelectedWeek}>
+                    <SelectTrigger className="w-48">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="season">Season Total</SelectItem>
+                      {Array.from({ length: currentLeague.weeksCompleted }, (_, i) => (
+                        <SelectItem key={i + 1} value={(i + 1).toString()}>
+                          Week {i + 1}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                
                 <div className="overflow-x-auto">
                   <Table>
                     <TableHeader>
@@ -287,26 +335,40 @@ function App() {
                         <TableHead>
                           <SortButton field="name">Team</SortButton>
                         </TableHead>
+                        {selectedWeek === "season" && (
+                          <TableHead className="text-center">
+                            <SortButton field="actualWins">Actual Record</SortButton>
+                          </TableHead>
+                        )}
                         <TableHead className="text-center">
-                          <SortButton field="actualWins">Actual Record</SortButton>
+                          <SortButton field="allPlayWins">
+                            {selectedWeek === "season" ? "All-Play Record" : `Week ${selectedWeek} All-Play`}
+                          </SortButton>
                         </TableHead>
-                        <TableHead className="text-center">
-                          <SortButton field="allPlayWins">All-Play Record</SortButton>
-                        </TableHead>
-                        <TableHead className="text-center">
-                          <SortButton field="difference">Difference</SortButton>
-                        </TableHead>
-                        <TableHead className="text-right hidden sm:table-cell">
-                          <SortButton field="totalPoints">Total Points</SortButton>
-                        </TableHead>
+                        {selectedWeek === "season" && (
+                          <TableHead className="text-center">
+                            <SortButton field="difference">Difference</SortButton>
+                          </TableHead>
+                        )}
                         <TableHead className="text-right">
-                          <SortButton field="avgPoints">Avg Points</SortButton>
+                          <SortButton field="totalPoints">
+                            {selectedWeek === "season" ? "Total Points" : `Week ${selectedWeek} Score`}
+                          </SortButton>
                         </TableHead>
+                        {selectedWeek === "season" && (
+                          <TableHead className="text-right">
+                            <SortButton field="avgPoints">Avg Points</SortButton>
+                          </TableHead>
+                        )}
                       </TableRow>
                     </TableHeader>
                     <TableBody>
                       {getSortedTeams().map((team, index) => {
-                        const difference = getRecordDifference(team)
+                        const weekIndex = selectedWeek === "season" ? null : parseInt(selectedWeek) - 1
+                        const weeklyRecord = weekIndex !== null ? team.weeklyAllPlayRecords[weekIndex] : null
+                        const weeklyScore = weekIndex !== null ? team.weeklyScores[weekIndex] : null
+                        const difference = selectedWeek === "season" ? getRecordDifference(team) : null
+                        
                         return (
                           <TableRow key={team.id}>
                             <TableCell className="font-medium">{index + 1}</TableCell>
@@ -318,27 +380,42 @@ function App() {
                                 )}
                               </div>
                             </TableCell>
-                            <TableCell className="text-center">
-                              <Badge variant="outline">
-                                {team.actualRecord.wins}-{team.actualRecord.losses}
-                                {team.actualRecord.ties > 0 && `-${team.actualRecord.ties}`}
-                              </Badge>
-                            </TableCell>
+                            {selectedWeek === "season" && (
+                              <TableCell className="text-center">
+                                <Badge variant="outline">
+                                  {team.actualRecord.wins}-{team.actualRecord.losses}
+                                  {team.actualRecord.ties > 0 && `-${team.actualRecord.ties}`}
+                                </Badge>
+                              </TableCell>
+                            )}
                             <TableCell className="text-center">
                               <Badge variant="default">
-                                {team.allPlayRecord.wins}-{team.allPlayRecord.losses}
-                                {team.allPlayRecord.ties > 0 && `-${team.allPlayRecord.ties}`}
+                                {selectedWeek === "season" 
+                                  ? `${team.allPlayRecord.wins}-${team.allPlayRecord.losses}${team.allPlayRecord.ties > 0 ? `-${team.allPlayRecord.ties}` : ''}`
+                                  : weeklyRecord 
+                                    ? `${weeklyRecord.wins}-${weeklyRecord.losses}${weeklyRecord.ties > 0 ? `-${weeklyRecord.ties}` : ''}`
+                                    : "0-0"
+                                }
                               </Badge>
                             </TableCell>
-                            <TableCell className="text-center">
-                              <DifferenceIndicator difference={difference} />
-                            </TableCell>
-                            <TableCell className="text-right font-mono hidden sm:table-cell">
-                              {team.totalPoints.toFixed(1)}
-                            </TableCell>
+                            {selectedWeek === "season" && difference !== null && (
+                              <TableCell className="text-center">
+                                <DifferenceIndicator difference={difference} />
+                              </TableCell>
+                            )}
                             <TableCell className="text-right font-mono">
-                              {team.averagePoints.toFixed(1)}
+                              {selectedWeek === "season" 
+                                ? team.totalPoints.toFixed(1)
+                                : weeklyScore !== null && weeklyScore > 0
+                                  ? weeklyScore.toFixed(1)
+                                  : "0.0"
+                              }
                             </TableCell>
+                            {selectedWeek === "season" && (
+                              <TableCell className="text-right font-mono">
+                                {team.averagePoints.toFixed(1)}
+                              </TableCell>
+                            )}
                           </TableRow>
                         )
                       })}
@@ -357,7 +434,10 @@ function App() {
                   <strong>All-Play Record:</strong> Shows what each team's record would be if they played against every other team in the league each week, rather than just one opponent.
                 </p>
                 <p>
-                  <strong>Difference:</strong> Green numbers with ↑ indicate teams that are unlucky (better than their actual record suggests). Red numbers with ↓ show teams that are lucky (worse than their actual record suggests).
+                  <strong>Season View:</strong> Cumulative all-play records across all completed weeks. Difference shows teams that are unlucky (green ↑) vs. lucky (red ↓) based on schedule.
+                </p>
+                <p>
+                  <strong>Weekly View:</strong> Individual week breakdown showing each team's all-play record for that specific week. Teams are ranked by their all-play wins for the selected week.
                 </p>
                 <p>
                   <strong>Why it matters:</strong> Schedule strength and weekly matchup luck can mask true team performance. All-play records reveal which teams are genuinely strong vs. those riding favorable schedules.
