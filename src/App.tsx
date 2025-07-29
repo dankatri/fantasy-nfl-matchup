@@ -38,7 +38,7 @@ function App() {
     }
 
     if (!validateLeagueId(leagueId)) {
-      toast.error("Please enter a valid ESPN League ID (6-12 digits)")
+      toast.error("Please enter a valid ESPN League ID (4-12 digits)")
       return
     }
 

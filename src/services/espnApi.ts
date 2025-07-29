@@ -254,6 +254,6 @@ function calculateAllPlayRecords(
  * Validates if a league ID format is valid
  */
 export function validateLeagueId(leagueId: string): boolean {
-  // ESPN league IDs are typically 8-10 digit numbers
-  return /^\d{6,12}$/.test(leagueId.trim())
+  // ESPN league IDs can be 4-12 digit numbers
+  return /^\d{4,12}$/.test(leagueId.trim())
 }
